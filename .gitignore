@@ -15,8 +15,8 @@ dist/
 *.d.ts
 .scplus/
 .contextplus/
-test/fixtures/**/.scplus/
-test/fixtures/**/.contextplus/
+tests/fixtures/**/.scplus/
+tests/fixtures/**/.contextplus/
 
 # Environment
 .env

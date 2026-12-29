@@ -2,13 +2,28 @@
 name = "scplus"
 version = "0.1.0"
 channels = ["conda-forge"]
-platforms = ["linux-64", "osx-64", "osx-arm64"]
+platforms = ["linux-64", "osx-64", "osx-arm64", "win-64"]
 
 [tasks.build-cli]
 cmd = "cd cli && go build -o ../build/scplus-cli ./cmd/scplus-cli"
+
+[target.win-64.tasks.build-cli]
+cmd = "cd cli && go build -o ../build/scplus-cli.exe ./cmd/scplus-cli"
 
 [tasks.test-cli]
 cmd = "cd cli && go test ./..."
 
 [dependencies]
 go = "1.24.*"
+
+[feature.server.dependencies]
+nodejs = "24.*"
+git = "2.*"
+
+[feature.server.tasks]
+prepare-server = "npm ci --no-audit --no-fund && npm run build"
+serve = "node build/index.js"
+test-server = "npm test"
+
+[environments]
+server = { features = ["server"], no-default-feature = true }

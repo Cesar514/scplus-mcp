@@ -299,6 +299,7 @@ async function refreshPersistedFileSearchState(
   const files = entries.filter((entry) => !entry.isDirectory);
   const nextFiles: Record<string, PersistedFileSearchEntry> = {};
   const failures: FileSearchRefreshFailure[] = [];
+  let indexedDocuments = 0;
   const seen = new Set<string>();
   let processedFiles = 0;
   let changedFiles = 0;
@@ -359,6 +360,7 @@ async function refreshPersistedFileSearchState(
       }
     }
 
+    if (nextFiles[relativePath] && !seen.has(relativePath)) indexedDocuments++;
     seen.add(relativePath);
     processedFiles++;
     if (onProgress && shouldReportProgress(processedFiles, files.length)) {
@@ -368,7 +370,7 @@ async function refreshPersistedFileSearchState(
         processedFiles,
         changedFiles,
         removedFiles: 0,
-        indexedDocuments: Object.keys(nextFiles).length,
+        indexedDocuments,
         currentFile: relativePath,
       });
     }
@@ -398,7 +400,7 @@ async function refreshPersistedFileSearchState(
     stats: {
       totalFiles: files.length,
       processedFiles,
-      indexedDocuments: Object.keys(nextFiles).length,
+      indexedDocuments,
       changedFiles,
       removedFiles,
       hashedFiles,

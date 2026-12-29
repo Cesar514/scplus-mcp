@@ -6,9 +6,28 @@ Prepared-index code intelligence for agents and operators.
 
 The project is built around one operating contract: build a prepared local index, read from one validated active generation at a time, and fail loudly when freshness or validation is broken instead of quietly answering from stale state.
 
-![scplus operator console](/home/cesar514/Documents/agent_programming/contextplus/docs/assets/contextpp-cli-console.svg)
+[Operator console snapshot](docs/artifacts/cli-snapshot.txt)
 
-![scplus serving contract](/home/cesar514/Documents/agent_programming/contextplus/docs/assets/contextpp-serving-flow.svg)
+![scplus serving contract](docs/assets/contextpp-serving-flow.svg)
+
+## Deprecated project and archive restoration
+
+The MCP package is **1.0.9**. The v1.5 items in [TODO.md](TODO.md) are historical plans. SQLite storage, active and pending generations, validation and freshness tracking already exist in [index-database.ts](src/core/index-database.ts). Check the implementation and tests before treating a backlog item as missing or a performance target as achieved. The remaining [CLI plan](plans/scplus-cli-fixes.md) covers a separate workstream.
+
+### Lightweight restore with Pixi
+
+Keep the source, manifests and lockfiles together. The checked-in `pixi.lock` covers both environments on Windows x64, Linux x64 and macOS (Intel and Apple silicon). The `server` environment supplies Node.js 24 and Git without installing the Go console or website. From the project root, run these commands when restoring a clean checkout.
+
+```sh
+pixi lock --check
+pixi run -e server prepare-server
+pixi run -e server test-server
+pixi run -e server serve "/absolute/path/to/repository"
+```
+
+`prepare-server` uses `npm ci` to replace root dependencies from the npm lock and compiles the server locally. No global npm link is required. For a manual restore with Node.js 22.13+ and Git, run `npm ci`, `npm run build` and `npm test`. On Windows, `run_project.cmd "C:\path to\repository"` starts the built stdio server with Node on PATH. A double-click waits for an MCP client. Instructions come from the bundled [INSTRUCTIONS.md](INSTRUCTIONS.md).
+
+For the optional Go 1.24 console, run `pixi run build-cli` and `pixi run test-cli` after preparing the server. Start it with `pixi run -e server node build/cli-launcher.js`. The separate landing app has its own npm lock. The source archive excludes downloaded dependencies, binaries, model weights and generated indexes. Model-backed operations require a configured provider.
 
 ## Table of Contents
 
@@ -78,9 +97,9 @@ If code and docs disagree, treat the code as authoritative.
 
 Install these before working on the repository:
 
-- **Node.js**
+- **Node.js 22.13+** with built-in SQLite
 - **npm**
-- **Pixi**
+- **Pixi** for the Go CLI only
 - **Git**
 
 Usually also needed for semantic indexing:
@@ -98,19 +117,19 @@ Notes:
 
 ## Getting Started
 
-### Canonical install path
+### Bash installer (Linux and macOS)
 
 For the main developer/operator workflow, start with the installer:
 
 ```bash
 git clone https://github.com/Cesar514/scplus-mcp.git
 cd scplus-mcp
-./install-scplus.sh
+bash install-scplus.sh
 ```
 
-Treat `./install-scplus.sh` as the primary local setup path for the package and CLI. Manual build steps are documented below so you understand what the installer is doing, but the intended bootstrap flow is through the script.
+Treat `bash install-scplus.sh` as the primary local setup path for the package and CLI. Manual build steps are documented below so you understand what the installer is doing, but the intended bootstrap flow is through the script.
 
-### What `./install-scplus.sh` does
+### What `bash install-scplus.sh` does
 
 The installer:
 
@@ -378,12 +397,14 @@ export SCPLUS_OPENAI_BASE_URL=https://your-proxy.example.com/v1
 │   └── internal/            # Backend client, hubs flow, watcher integration, UI rendering
 ├── landing/                 # Separate Next.js marketing/docs application
 ├── docs/                    # Architecture notes, benchmark artifacts, snapshots, and images
-├── test/                    # TypeScript tests, demos, and fixtures
+├── tests/                   # TypeScript tests, demos, and fixtures
 ├── .scplus/                 # Generated repo-local prepared state
 ├── package.json             # Root package metadata and Node build/test scripts
 ├── pixi.toml                # Project-local Go toolchain and CLI tasks
 └── install-scplus.sh        # Canonical local install script
 ```
+
+The archive reserves `scripts/`, `config/`, `data/`, `models/`, `assets/` and `paper/` for project materials. Use `outputs/final/`, `outputs/evidence/` and `outputs/runs/` for deliverables, evidence and experiments. Use `tmp/` for scratch.
 
 ### Runtime Surfaces
 
@@ -433,7 +454,7 @@ The prepared-state contract documented by current code and architecture docs is:
 - serving freshness is explicit and can be `fresh`, `dirty`, or `blocked`
 - invalid or blocked prepared state is supposed to fail loudly rather than degrade silently
 
-The short authoritative architecture summary lives in [architecture.md](/home/cesar514/Documents/agent_programming/contextplus/docs/architecture.md).
+The short authoritative architecture summary lives in [architecture.md](docs/architecture.md).
 
 ### Query Model
 
@@ -502,7 +523,7 @@ The shipped human CLI is more than a thin wrapper. The previous README’s high-
 - it supports a command palette, filtering, export, and navigation history
 - it streams backend events over the persistent `bridge-serve` transport
 
-The committed plain snapshot is in [cli-snapshot.txt](/home/cesar514/Documents/agent_programming/contextplus/docs/artifacts/cli-snapshot.txt).
+The committed plain snapshot is in [cli-snapshot.txt](docs/artifacts/cli-snapshot.txt).
 
 ### Watcher And Scheduler Semantics
 
@@ -597,7 +618,7 @@ Run these from `landing/`:
 
 ### `scplus-mcp` local command surface
 
-When you run `scplus-mcp` as a shell command after `./install-scplus.sh`, it supports both CLI-style local commands and the MCP stdio server mode.
+When you run `scplus-mcp` as a shell command after `bash install-scplus.sh`, it supports both CLI-style local commands and the MCP stdio server mode.
 
 | Command | Purpose | Important flags / forms |
 | --- | --- | --- |
@@ -636,7 +657,7 @@ The MCP server exposes one resource:
 
 | Resource | URI | Purpose |
 | --- | --- | --- |
-| `scplus_mcp_instructions` | `scplus-mcp://instructions` | Fetch the current repo instruction markdown from the published instructions source URL |
+| `scplus_mcp_instructions` | `scplus-mcp://instructions` | Read the bundled INSTRUCTIONS.md from this package |
 
 ### Full public MCP tool list
 
@@ -846,10 +867,10 @@ The current UI wiring exposes these interaction patterns directly in the Go oper
 
 The committed benchmark artifacts are produced by the real evaluation harness under `docs/benchmarks/`.
 
-- Human-readable summary: [latest.md](/home/cesar514/Documents/agent_programming/contextplus/docs/benchmarks/latest.md)
-- Machine-readable report: [latest.json](/home/cesar514/Documents/agent_programming/contextplus/docs/benchmarks/latest.json)
+- Human-readable summary: [latest.md](docs/benchmarks/latest.md)
+- Machine-readable report: [latest.json](docs/benchmarks/latest.json)
 
-![scplus benchmark overview](/home/cesar514/Documents/agent_programming/contextplus/docs/assets/contextpp-benchmark-overview.svg)
+![scplus benchmark overview](docs/assets/contextpp-benchmark-overview.svg)
 
 Current committed numbers from the checked-in benchmark summary:
 
@@ -885,4 +906,4 @@ This matters because the benchmark suite is exercising not just indexing latency
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](/home/cesar514/Documents/agent_programming/contextplus/LICENSE) for the full text.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
