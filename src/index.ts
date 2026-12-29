@@ -6,6 +6,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "module";
 import { resolve } from "path";
 import { z } from "zod";
@@ -48,7 +49,7 @@ const { version: PACKAGE_VERSION } = require("../package.json") as { version: st
 const ROOT_DIR = passthroughArgs[0] && !CLI_SUBCOMMANDS.has(passthroughArgs[0])
   ? resolve(passthroughArgs[0])
   : process.cwd();
-const INSTRUCTIONS_SOURCE_URL = "https://raw.githubusercontent.com/Cesar514/scplus-mcp/main/INSTRUCTIONS.md";
+const instructionsFile = new URL("../INSTRUCTIONS.md", import.meta.url);
 const INSTRUCTIONS_RESOURCE_URI = "scplus-mcp://instructions";
 
 let noteServerActivity = () => { };
@@ -81,12 +82,11 @@ server.resource(
   "scplus_mcp_instructions",
   INSTRUCTIONS_RESOURCE_URI,
   withRequestActivity(async (uri) => {
-    const response = await fetch(INSTRUCTIONS_SOURCE_URL);
     return {
       contents: [{
         uri: uri.href,
         mimeType: "text/markdown",
-        text: await response.text(),
+        text: await readFile(instructionsFile, "utf8"),
       }],
     };
   }),

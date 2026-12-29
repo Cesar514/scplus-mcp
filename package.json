@@ -13,16 +13,14 @@
     "build:all": "npm run build && npm run build:cli",
     "dev": "tsc --watch",
     "start": "node build/index.js",
-    "test": "node --test test/main/*.test.mjs",
+    "test": "node --test tests/main/*.test.mjs",
     "test:cli": "pixi run test-cli",
-    "test:demo": "node --test test/demo/*.demo.mjs",
-    "test:all": "node --test test/main/*.test.mjs test/demo/*.demo.mjs && npm run test:cli"
+    "test:demo": "node --test tests/demo/*.demo.mjs",
+    "test:all": "node --test tests/main/*.test.mjs tests/demo/*.demo.mjs && npm run test:cli"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
-    "claude": "^0.1.2",
     "ignore": "^7.0.4",
-    "ml-matrix": "^6.12.1",
     "ollama": "^0.6.3",
     "simple-git": "^3.27.0",
     "tree-sitter-wasms": "^0.1.13",
@@ -30,9 +28,10 @@
     "zod": "^3.25.23"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.2.1",
     "@types/node": "^22.15.0",
-    "tailwindcss": "^4.2.1",
     "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

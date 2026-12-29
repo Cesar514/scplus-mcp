@@ -399,6 +399,7 @@ export async function refreshStructureIndexState(
   const ownershipEdges: OwnershipEdge[] = [];
   const moduleSummaries: Record<string, ModuleStructureArtifact> = {};
   const moduleImportEdges: ModuleImportEdge[] = [];
+  let indexedStructures = 0;
   const seen = new Set<string>();
   let processedFiles = 0;
   let changedFiles = 0;
@@ -486,15 +487,14 @@ export async function refreshStructureIndexState(
           .map((entry) => entry.source)
           .filter((source) => !source.startsWith(".")),
       );
-      moduleSummary.exportedSymbolIds.push(
-        ...symbolIds.filter((symbolId) => {
-          const symbol = symbols[symbolId];
-          return fileEntry.artifact.exports.some((entry) => entry.name === symbol.name);
-        }),
-      );
+      const exportedNames = new Set(fileEntry.artifact.exports.map(entry => entry.name));
+      for (const symbolId of symbolIds) {
+        if (exportedNames.has(symbols[symbolId].name)) moduleSummary.exportedSymbolIds.push(symbolId);
+      }
       moduleSummaries[modulePath] = moduleSummary;
     }
 
+    if (fileEntry && !seen.has(relativePath)) indexedStructures++;
     seen.add(relativePath);
     processedFiles++;
     if (onProgress && shouldReportProgress(processedFiles, files.length)) {
@@ -505,7 +505,7 @@ export async function refreshStructureIndexState(
         changedFiles,
         removedFiles: 0,
         indexedChunks: 0,
-        indexedStructures: Object.keys(nextFiles).length,
+        indexedStructures,
         indexedHybridChunks: 0,
         indexedHybridIdentifiers: 0,
         indexedClusters: 0,
@@ -566,7 +566,7 @@ export async function refreshStructureIndexState(
       processedFiles,
       changedFiles,
       removedFiles,
-      indexedStructures: Object.keys(nextFiles).length,
+      indexedStructures,
     },
   };
 }

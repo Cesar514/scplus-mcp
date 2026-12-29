@@ -326,7 +326,7 @@ function buildChunkLexicalText(chunk: ChunkArtifact): string {
   ].join(" ").trim();
 }
 
-function buildChunkHybridDocument(chunk: ChunkArtifact): HybridRetrievalDocument {
+function buildChunkHybridDocument(chunk: ChunkArtifact, previous?: HybridRetrievalDocument): HybridRetrievalDocument {
   const lexicalText = buildChunkLexicalText(chunk);
   return {
     id: chunk.id,
@@ -340,11 +340,13 @@ function buildChunkHybridDocument(chunk: ChunkArtifact): HybridRetrievalDocument
     lexicalText,
     lexicalFingerprint: hashText(lexicalText),
     embeddingCacheKey: chunk.id,
-    termFrequencies: buildTermFrequencies(lexicalText),
+    termFrequencies: previous?.lexicalText === lexicalText
+      ? previous.termFrequencies
+      : buildTermFrequencies(lexicalText),
   };
 }
 
-function buildIdentifierHybridDocument(doc: PersistedIdentifierDoc): HybridRetrievalDocument {
+function buildIdentifierHybridDocument(doc: PersistedIdentifierDoc, previous?: HybridRetrievalDocument): HybridRetrievalDocument {
   const lexicalText = [
     doc.path,
     doc.header,
@@ -367,16 +369,10 @@ function buildIdentifierHybridDocument(doc: PersistedIdentifierDoc): HybridRetri
     lexicalText,
     lexicalFingerprint: hashText(lexicalText),
     embeddingCacheKey: `id:${doc.id}`,
-    termFrequencies: buildTermFrequencies(lexicalText),
+    termFrequencies: previous?.lexicalText === lexicalText
+      ? previous.termFrequencies
+      : buildTermFrequencies(lexicalText),
   };
-}
-
-function countUniqueTerms(documents: Record<string, HybridRetrievalDocument>): number {
-  const terms = new Set<string>();
-  for (const document of Object.values(documents)) {
-    for (const term of Object.keys(document.termFrequencies)) terms.add(term);
-  }
-  return terms.size;
 }
 
 function buildLexicalIndex(documents: Record<string, HybridRetrievalDocument>): PersistedHybridLexicalIndex {
@@ -436,14 +432,16 @@ export async function refreshHybridChunkIndex(rootDir: string, chunkState?: Pers
     throw new Error("Chunk index is required before building the hybrid chunk retrieval index.");
   })).files;
   const documents: Record<string, HybridRetrievalDocument> = {};
+  const previousDocs: Record<string, HybridRetrievalDocument> = previous.artifactVersion === INDEX_ARTIFACT_VERSION
+    && previous.contractVersion === buildIndexContract().contractVersion ? previous.documents : {};
   let changedDocuments = 0;
   let reusedDocuments = 0;
 
   for (const entry of Object.values(chunks)) {
     for (const chunk of entry.chunks) {
-      const document = buildChunkHybridDocument(chunk);
-      const previousDocument = previous.documents[document.id];
-      if (previousDocument?.lexicalFingerprint === document.lexicalFingerprint) reusedDocuments++;
+      const previousDocument = previousDocs[chunk.id];
+      const document = buildChunkHybridDocument(chunk, previousDocument);
+      if (previousDocument?.lexicalText === document.lexicalText) reusedDocuments++;
       else changedDocuments++;
       documents[document.id] = document;
     }
@@ -456,16 +454,18 @@ export async function refreshHybridChunkIndex(rootDir: string, chunkState?: Pers
     mode: "full",
     source: "chunk",
     documents,
-    lexicalIndex: buildLexicalIndex(documents),
+    lexicalIndex: changedDocuments === 0 && Object.keys(documents).length === previous.lexicalIndex.documentCount
+      ? previous.lexicalIndex
+      : buildLexicalIndex(documents),
   };
   await saveIndexArtifact(rootDir, "hybrid-chunk-index", state);
   return {
     state,
     stats: {
-      indexedDocuments: Object.keys(documents).length,
+      indexedDocuments: state.lexicalIndex.documentCount,
       changedDocuments,
       reusedDocuments,
-      uniqueTerms: countUniqueTerms(documents),
+      uniqueTerms: Object.keys(state.lexicalIndex.terms).length,
     },
   };
 }
@@ -476,14 +476,16 @@ export async function refreshHybridIdentifierIndex(rootDir: string): Promise<{ s
     throw new Error("Identifier index is required before building the hybrid identifier retrieval index.");
   });
   const documents: Record<string, HybridRetrievalDocument> = {};
+  const previousDocs: Record<string, HybridRetrievalDocument> = previous.artifactVersion === INDEX_ARTIFACT_VERSION
+    && previous.contractVersion === buildIndexContract().contractVersion ? previous.documents : {};
   let changedDocuments = 0;
   let reusedDocuments = 0;
 
   for (const entry of Object.values(identifierState.files)) {
     for (const doc of entry.docs) {
-      const document = buildIdentifierHybridDocument(doc);
-      const previousDocument = previous.documents[document.id];
-      if (previousDocument?.lexicalFingerprint === document.lexicalFingerprint) reusedDocuments++;
+      const previousDocument = previousDocs[doc.id];
+      const document = buildIdentifierHybridDocument(doc, previousDocument);
+      if (previousDocument?.lexicalText === document.lexicalText) reusedDocuments++;
       else changedDocuments++;
       documents[document.id] = document;
     }
@@ -496,16 +498,18 @@ export async function refreshHybridIdentifierIndex(rootDir: string): Promise<{ s
     mode: "full",
     source: "identifier",
     documents,
-    lexicalIndex: buildLexicalIndex(documents),
+    lexicalIndex: changedDocuments === 0 && Object.keys(documents).length === previous.lexicalIndex.documentCount
+      ? previous.lexicalIndex
+      : buildLexicalIndex(documents),
   };
   await saveIndexArtifact(rootDir, "hybrid-identifier-index", state);
   return {
     state,
     stats: {
-      indexedDocuments: Object.keys(documents).length,
+      indexedDocuments: state.lexicalIndex.documentCount,
       changedDocuments,
       reusedDocuments,
-      uniqueTerms: countUniqueTerms(documents),
+      uniqueTerms: Object.keys(state.lexicalIndex.terms).length,
     },
   };
 }
@@ -517,11 +521,11 @@ async function searchHybridState(
   query: string,
   options?: HybridSearchOptions,
 ): Promise<HybridSearchResult> {
-  const documents = Object.values(state.documents);
+  const totalDocuments = state.lexicalIndex.documentCount;
   const semanticWeight = normalizeWeight(options?.semanticWeight, 0.68);
   const lexicalWeight = normalizeWeight(options?.lexicalWeight, 0.32);
   const retrievalMode = resolveHybridRetrievalMode(semanticWeight, lexicalWeight);
-  if (documents.length === 0) {
+  if (totalDocuments === 0) {
     const diagnostics: HybridSearchDiagnostics = {
       totalDocuments: 0,
       lexicalCandidateCount: 0,
@@ -544,9 +548,7 @@ async function searchHybridState(
     };
   }
 
-  const queryVector = retrievalMode === "keyword"
-    ? null
-    : (options?.queryVector ?? (await fetchEmbedding(query))[0]);
+  const phrase = query.trim().toLowerCase();
   const queryTerms = Array.from(new Set(splitTerms(query)));
   const topK = normalizeTopK(options?.topK, 5);
   const totalWeight = semanticWeight + lexicalWeight;
@@ -568,7 +570,7 @@ async function searchHybridState(
       const document = state.documents[documentId];
       if (!document) throw new Error(`Hybrid lexical index referenced missing document ${documentId}.`);
       const coverage = queryTerms.length === 0 ? 0 : lexicalCandidate.matchedTerms.size / queryTerms.length;
-      const phraseBoost = query.trim().length > 0 && document.lexicalText.toLowerCase().includes(query.trim().toLowerCase()) ? 0.18 : 0;
+      const phraseBoost = phrase.length > 0 && document.lexicalText.toLowerCase().includes(phrase) ? 0.18 : 0;
       return {
         document,
         lexicalScore: clamp01(coverage * 0.72 + lexicalCandidate.frequencyBoost + phraseBoost),
@@ -579,7 +581,9 @@ async function searchHybridState(
   const rerankCandidateCount = Math.min(lexicalCandidates.length, Math.max(topK * 12, 64));
   const selectedCandidates = lexicalCandidates.slice(0, rerankCandidateCount);
   const candidateVectorIds = selectedCandidates.map((candidate) => candidate.document.embeddingCacheKey);
-  const candidateVectors = retrievalMode === "keyword"
+  const needsVectors = retrievalMode !== "keyword" && selectedCandidates.length > 0;
+  const queryVector = needsVectors ? (options?.queryVector ?? (await fetchEmbedding(query))[0]) : null;
+  const candidateVectors = !needsVectors
     ? {}
     : await loadEmbeddingCacheEntries(
       rootDir,
@@ -638,7 +642,7 @@ async function searchHybridState(
     .sort((a, b) => b.score - a.score || b.lexicalScore - a.lexicalScore || b.semanticScore - a.semanticScore)
     .slice(0, topK);
   const diagnostics: HybridSearchDiagnostics = {
-    totalDocuments: documents.length,
+    totalDocuments,
     lexicalCandidateCount: lexicalCandidates.length,
     rerankCandidateCount: selectedCandidates.length,
     finalResultCount: matches.length,
